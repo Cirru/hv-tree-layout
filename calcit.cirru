@@ -196,7 +196,7 @@
           :schema $ quote $ Fn (-> Unit) (:features :js-ffi :state)
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
-            if (nil? build-errors)
+            if (js-nullish? build-errors)
               do (remove-watch! *reel :changes) (clear-cache!)
                 add-watch! *reel :changes $ fn (_reel _previous) (render-app!) &unit
                 reset! *reel $ typed/refresh updater @*reel store
@@ -270,7 +270,7 @@
               if (struct? data) (&struct:to-map data) data
               , app.schema/Store
           :examples $ []
-          :schema $ quote $ Fn T (-> Store) (:generics T)
+          :schema $ quote $ Fn T (-> Store) (:generics T) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |checks-legacy-storage-content)
             :code $ quote $ do
               assert=
