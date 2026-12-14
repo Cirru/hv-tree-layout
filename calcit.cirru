@@ -76,11 +76,11 @@
                   if nested-head? (assoc style :padding-left 32) style
                 map-indexed expr $ fn (idx child)
                   hint-fn $ Fn Number CirruNode $ -> respo.schema/ChildPair
-                  respo.util.detect/make-child-pair idx $ match child
+                  match child
                     (String token)
-                      div ({}) (comp-leaf token)
+                      respo.util.detect/make-child-pair idx $ div ({}) (comp-leaf token)
                     (List branch)
-                      if (empty? branch) (comp-empty) (comp-expr-vertical branch)
+                      respo.util.detect/make-child-pair idx $ if (empty? branch) (comp-empty) (comp-expr-vertical branch)
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) (-> respo.schema/Component)
         'comp-expr-vertical $ %{} 'CodeEntry (:doc |)
@@ -100,11 +100,11 @@
                   if nested-head? (assoc style :padding-top 32) style
                 map-indexed expr $ fn (idx child)
                   hint-fn $ Fn Number CirruNode $ -> respo.schema/ChildPair
-                  respo.util.detect/make-child-pair idx $ match child
+                  match child
                     (String token)
-                      div ({}) (comp-leaf token)
+                      respo.util.detect/make-child-pair idx $ div ({}) (comp-leaf token)
                     (List branch)
-                      if (empty? branch) (comp-empty) (comp-expr-horizontal branch)
+                      respo.util.detect/make-child-pair idx $ if (empty? branch) (comp-empty) (comp-expr-horizontal branch)
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) (-> respo.schema/Component)
         'comp-leaf $ %{} 'CodeEntry (:doc |)
@@ -200,8 +200,10 @@
               do (remove-watch! *reel :changes) (clear-cache!)
                 add-watch! *reel :changes $ fn (_reel _previous) (render-app!) &unit
                 reset! *reel $ typed/refresh updater @*reel store
-                hud! |ok~ |Ok
-              hud! |error build-errors
+                show-hud! |ok~ |Ok
+              let
+                  f $ js-cast hud! $ Fn String (JsNullish JsObject) (-> Unit)
+                f |error build-errors
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -225,16 +227,26 @@
             :features :js-ffi :state
         'restore-storage! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn restore-storage! (raw)
-            try
-              do
-                dispatch! $ app.schema/Op :hydrate-storage $ app.schema/decode-store (parse-cirru-edn raw)
-                reset! *storage-error? false
-                , &unit
-              fn (message) (reset! *storage-error? true)
-                hud! |error $ str "|Cannot restore stored layout: " message
-                , &unit
+            match (try-parse-cirru-edn-as raw app.schema/Store)
+              (:ok store)
+                do
+                  dispatch! $ app.schema/Op :hydrate-storage store
+                  reset! *storage-error? false
+                  , &unit
+              (:err message)
+                do (reset! *storage-error? true)
+                  show-hud! |error $ str "|Cannot restore stored layout: " message
+                  , &unit
           :examples $ []
           :schema $ quote $ Fn String (-> Unit) (:features :io :js-ffi :state)
+        'show-hud! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn show-hud! (kind message)
+            let
+                f $ js-cast hud! $ Fn String String (-> Unit)
+              f kind message
+            , &unit
+          :examples $ []
+          :schema $ quote $ Fn String String (-> Unit) (:features :io :js-ffi)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.main
           :require
@@ -253,21 +265,27 @@
       :defs $ {}
         'Op $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defenum Op
-            :states (List respo.schema/CoordKey) Dynamic
+            :states (List respo.schema/CoordKey) app.schema/StateValue
             :content String
             :hydrate-storage app.schema/Store
           :examples $ []
           :schema $ quote EnumDef
+        'StateValue $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defunion StateValue Bool Number String Tag (List StateValue) (Map respo.schema/CoordKey StateValue)
+          :examples $ []
+          :schema $ quote UnionDef
         'Store $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct Store
-            :states $ Map respo.schema/CoordKey Dynamic
+            :states $ Map respo.schema/CoordKey app.schema/StateValue
             :content String
           :examples $ []
           :schema $ quote StructDef
         'decode-store $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-store (data)
             decode-map-as
-              if (struct? data) (&struct:to-map data) data
+              match (try-struct->map data)
+                (:some m) m
+                (:none) data
               , app.schema/Store
           :examples $ []
           :schema $ quote $ Fn T (-> Store) (:generics T) (:open :decode)
@@ -301,7 +319,7 @@
               (:states cursor s)
                 assoc store :states $ decode-map-as
                   respo.cursor/update-state-tree (:states store) cursor s
-                  Map respo.schema/CoordKey Dynamic
+                  Map respo.schema/CoordKey app.schema/StateValue
               (:content data) (assoc store :content data)
               (:hydrate-storage data) data
           :examples $ []
@@ -312,8 +330,9 @@
                 app.schema/Store :states ({}) :content |restored
                 updater
                   app.schema/Store :states ({}) :content |old
-                  app.schema/Op :hydrate-storage $ app.schema/decode-store $ parse-cirru-edn
+                  app.schema/Op :hydrate-storage $ parse-cirru-edn-as
                     format-cirru-edn $ app.schema/Store :states ({}) :content |restored
+                    , app.schema/Store
                   , |test 0
               :tags $ #{} :storage :unit
             %{} 'TestEntry (:name |updates-state-subtree-without-nesting-store)
