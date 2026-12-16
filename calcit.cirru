@@ -158,6 +158,7 @@
           :code $ quote $ defn dispatch! (op)
             when config/dev? $ println |Dispatch: op
             reset! *reel $ typed/record-op updater @*reel op (generate-id!) (host/now-ms)
+            render-app!
             , &unit
           :examples $ []
           :schema $ quote $ Fn app.schema/Op (-> Unit) (:features :io :js-ffi :state)
@@ -165,7 +166,6 @@
           :code $ quote $ defn main! ()
             println "|Running mode:" $ if config/dev? |dev |release
             render-app!
-            add-watch! *reel :changes $ fn (_reel _previous) (render-app!) &unit
             listen-devtools! |k on-control!
             browser/add-event-listener! |beforeunload $ fn (event) (persist-storage!)
             repeat! 60 persist-storage!
@@ -184,9 +184,10 @@
         'on-control! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-control! (control)
             reset! *reel $ typed/apply-control updater @*reel control
+            render-app!
             , &unit
           :examples $ []
-          :schema $ quote $ Fn typed/Control (-> Unit) (:features :io :state)
+          :schema $ quote $ Fn typed/Control (-> Unit) (:features :io :js-ffi :state)
         'persist-storage! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn persist-storage! ()
             if @*storage-error? &unit $ browser/storage-set!
@@ -197,9 +198,9 @@
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
             if (js-nullish? build-errors)
-              do (remove-watch! *reel :changes) (clear-cache!)
-                add-watch! *reel :changes $ fn (_reel _previous) (render-app!) &unit
+              do (clear-cache!)
                 reset! *reel $ typed/refresh updater @*reel store
+                render-app!
                 show-hud! |ok~ |Ok
               let
                   f $ js-cast hud! $ Fn String (JsNullish JsObject) (-> Unit)
