@@ -34,11 +34,12 @@
             :features :state
         'inline $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro inline (path)
-            read-file $ str |data/ path
+            let
+                full-path $ str |data/ path
+              quasiquote $ include-text ~full-path
           :examples $ []
           :schema $ quote $ Macro (Expr String)
             -> $ Expr String
-            :capabilities :fs-read
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.comp.container
           :require
@@ -347,8 +348,10 @@
                   root $ updater nested
                     app.schema/Op :states ([]) |root
                     , |root 2
-                assert= (Result :ok false)
-                  get-in (:states nested) ([] :viewer |mixed 7 :data)
+                assert=
+                  Some $ {} $ |mixed
+                    {} $ 7 $ {} (:data false)
+                  get (:states nested) :viewer
                 assert= (Some 31)
                   get (:states root) |legacy
                 assert= false $ contains? (:states root) :states
